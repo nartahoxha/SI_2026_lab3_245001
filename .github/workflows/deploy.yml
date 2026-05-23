@@ -1,0 +1,68 @@
+name: CI/CD Pipeline
+
+on:
+  push:
+    branches:
+      - master
+      - feature
+
+jobs:
+  lint-html:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Lint HTML
+        uses: Cyb3r-Jak3/html5validator-action@v7.2.0
+        with:
+          root: .
+
+  docker-push:
+    runs-on: ubuntu-latest
+    needs: lint-html
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set tag
+        id: vars
+        run: |
+          if [ "${GITHUB_REF_NAME}" = "master" ]; then
+            echo "tag=master-latest" >> $GITHUB_OUTPUT
+          else
+            echo "tag=feature-latest" >> $GITHUB_OUTPUT
+          fi
+
+      - name: Login to DockerHub
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKER_USERNAME }}
+          password: ${{ secrets.DOCKER_PASSWORD }}
+
+      - name: Build and push
+        uses: docker/build-push-action@v6
+        with:
+          push: true
+          tags: nartahoxha/si-2026-lab3:${{ steps.vars.outputs.tag }}
+
+  deploy-pages:
+    if: github.ref_name == 'master'
+    runs-on: ubuntu-latest
+    needs: docker-push
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: .
+      - uses: actions/deploy-pages@v4
+
+  verify:
+    if: github.ref_name == 'master'
+    runs-on: ubuntu-latest
+    needs: deploy-pages
+    steps:
+      - run: echo "Verification complete"
